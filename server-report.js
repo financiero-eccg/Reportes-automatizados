@@ -20,8 +20,11 @@ app.post('/api/save-report', (req, res) => {
     const clientDir = path.join(__dirname, 'clientes', clientCode)
     fs.mkdirSync(clientDir, { recursive: true })
 
-    // Nombre del archivo
-    const filename = `${clientCode}_${periodoLabel.replace(/\s/g, '_')}_reporte.html`
+    // Nombre del archivo — sanitizar igual que electron/main.cjs
+    const safePeriodo = (periodoLabel ?? 'sin-periodo')
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .replace(/\s+/g, '_')
+    const filename = `${clientCode}_${safePeriodo}_reporte.html`
     const filepath = path.join(clientDir, filename)
 
     fs.writeFileSync(filepath, html, 'utf-8')

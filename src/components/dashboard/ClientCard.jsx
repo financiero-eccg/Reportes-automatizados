@@ -101,7 +101,6 @@ export function ClientCard({ client }) {
         {/* Cabecera */}
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2">
-            <input type="checkbox" className="w-4 h-4 rounded border-gray-300" />
             <div>
               <h3 className="font-display font-semibold text-navy-900 text-base tracking-tight">{client.name}</h3>
               <span className="text-xs text-gray-400 font-sans">{client.code}</span>

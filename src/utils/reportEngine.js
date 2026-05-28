@@ -408,37 +408,12 @@ export function calcPuntoEquilibrio(erBlocks) {
   return { ingresos, gastosOperativos, resultadoFinanciero, pe }
 }
 
-// ─── Razones financieras ──────────────────────────────────────────────────
-
-export function calcRazonesFinancieras(activo, pasivo, capital) {
-  const findCirculante = (section) => {
-    const bloque = section.bloques.find(b =>
-      /circulante|corriente|corto/i.test(b.nombre) || /circulante|corriente/i.test(b.resultado)
-    )
-    return bloque?.total ?? section.total
-  }
-
-  const activoCirc   = findCirculante(activo)
-  const pasivoCirc   = findCirculante(pasivo)
-  const totalActivo  = activo.total
-  const totalPasivo  = pasivo.total
-  const totalCapital = capital.total
-
-  return {
-    liquidezCorriente: pasivoCirc   ? activoCirc / pasivoCirc : 0,
-    pruebaAcida:       pasivoCirc   ? activoCirc / pasivoCirc : 0,
-    capitalTrabajo:    activoCirc   - pasivoCirc,
-    razonDeuda:        totalActivo  ? totalPasivo / totalActivo : 0,
-    apalancamiento:    totalCapital ? totalPasivo / totalCapital : 0,
-  }
-}
-
 // ─── Recomendaciones ──────────────────────────────────────────────────────
 
 export function buildRecomendaciones(erBlocks, balance, pe, periodoLabel) {
   const rec = []
   const fmtMXN = n => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
-  const ingresos = erBlocks.filter(b => b.esIngreso).reduce((s, b) => s + b.total, 0)
+  const ingresos = erBlocks.filter(b => b.esIngreso).reduce((s, b) => s + b.totalPositivo, 0)
   const egresos  = erBlocks.filter(b => b.esGasto).reduce((s, b) => s + Math.abs(b.total), 0)
   const utilidad = erBlocks[erBlocks.length - 1]?.acumulado ?? 0
   const razones  = balance?.razones ?? {}

@@ -11,7 +11,7 @@ import {
   getUniquePeriods, filterByPeriods, aggregateByCodigo,
   buildEstadoResultados, buildBalance, calcPuntoEquilibrio,
   buildRecomendaciones, periodLabel, classifyErBlocks,
-  calcRazonesFinancieras, calcRazonesSchema
+  calcRazonesSchema
 } from '../../utils/reportEngine'
 
 const fmt = (n) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n ?? 0)
@@ -207,7 +207,7 @@ function TabGastos({ er, periodoLabel }) {
     : 'Composición general'
 
   // KPIs dinámicos — sin hardcoding
-  const totalIngresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.total, 0)
+  const totalIngresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.totalPositivo, 0)
   const gastosFinancieros = er.filter(b => b.esFinanciero)
   const totalFinanciero = gastosFinancieros.reduce((s, b) => s + b.total, 0)
   const nombreFinanciero = gastosFinancieros.length > 0
@@ -424,6 +424,7 @@ function TabGastos({ er, periodoLabel }) {
 // ── Estado de Resultados ──────────────────────────────────────────────────
 function TabEstadoResultados({ er, periodoLabel }) {
   const [expandedRow, setExpandedRow] = useState(null)
+  const ingresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.totalPositivo, 0)
 
   return (
     <div className="space-y-6">
@@ -435,6 +436,7 @@ function TabEstadoResultados({ er, periodoLabel }) {
               <th className="px-4 py-3 text-left font-semibold">Concepto</th>
               <th className="px-4 py-3 text-right font-semibold">Monto</th>
               <th className="px-4 py-3 text-right font-semibold">Acumulado</th>
+              <th className="px-4 py-3 text-right font-semibold">% Margen</th>
             </tr>
           </thead>
           <tbody>
@@ -467,6 +469,7 @@ function TabEstadoResultados({ er, periodoLabel }) {
                           {fmt(clas.valor)}
                         </td>
                         <td />
+                        <td />
                       </tr>
 
                       {/* Conceptos expandidos */}
@@ -482,6 +485,7 @@ function TabEstadoResultados({ er, periodoLabel }) {
                           <td className={`px-4 py-1.5 text-right text-xs font-sans ${clr(concepto.valor)}`}>
                             {fmt(concepto.valor)}
                           </td>
+                          <td />
                           <td />
                         </tr>
                       ))}
@@ -500,6 +504,9 @@ function TabEstadoResultados({ er, periodoLabel }) {
                   <td className={`px-4 py-2.5 text-right font-bold text-lg ${clr(bloque.acumulado)}`}>
                     {fmt(bloque.acumulado)}
                   </td>
+                  <td className={`px-4 py-2.5 text-right font-bold text-sm ${clr(bloque.acumulado)}`}>
+                    {ingresos === 0 ? '—' : `${((bloque.acumulado / ingresos) * 100).toFixed(1)}%`}
+                  </td>
                 </tr>
               </Fragment>
             ))}
@@ -513,7 +520,7 @@ function TabEstadoResultados({ er, periodoLabel }) {
         <p className="text-sm text-blue-100 font-sans leading-relaxed">
           {(() => {
             const utilidad = er[er.length - 1]?.acumulado ?? 0
-            const ingresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.total, 0)
+            const ingresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.totalPositivo, 0)
             const gastos = er.filter(b => b.esGasto).reduce((s, b) => s + Math.abs(b.total), 0)
             const margen = ingresos ? ((utilidad / ingresos) * 100).toFixed(1) : null
             return `En ${periodoLabel}, la entidad reportó ${ingresos > 0 ? `ingresos por ${fmt(ingresos)} y gastos por ${fmt(gastos)}` : `gastos por ${fmt(gastos)} sin ingresos registrados`}. ${utilidad >= 0 ? `Utilidad neta de ${fmt(utilidad)}${margen ? ` (margen ${margen}%)` : ''}.` : `Pérdida neta de ${fmt(Math.abs(utilidad))}${margen ? ` (margen negativo)` : ''}. Se recomienda revisar la estructura de costos.`}`
@@ -796,7 +803,7 @@ function TabRecomendaciones({ recs, periodoLabel, er, balance, pe }) {
   const p2 = recs.filter(r => r.prioridad === 2)
   const p3 = recs.filter(r => r.prioridad === 3)
   const utilidad = er[er.length - 1]?.acumulado ?? 0
-  const ingresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.total, 0)
+  const ingresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.totalPositivo, 0)
 
   return (
     <div className="space-y-6">
@@ -981,7 +988,7 @@ function buildAllPeriodsData(driveData, periodCol, codigoCol, periods, schema) {
     const erRawS = buildEstadoResultados(mS, schema, driveData, driveData?.meta)
     const erS = classifyErBlocks(erRawS, driveData?.categoria, driveData?.meta)
     const balRawS = buildBalance(mS, schema, driveData, driveData?.meta)
-    const balS = balRawS ? { ...balRawS, razones: calcRazonesFinancieras(balRawS.activo, balRawS.pasivo, balRawS.capital) } : null
+    const balS = balRawS ? { ...balRawS, razones: calcRazonesSchema(mS, schema?.razones ?? []) } : null
     const peS = calcPuntoEquilibrio(erS)
     single[p] = { er: erS, balance: balS, pe: peS, recs: buildRecomendaciones(erS, balS, peS, pl), periodoLabel: pl, razonesCalculadas: calcRazonesSchema(mS, schema?.razones ?? []) }
     // Accumulated
@@ -991,7 +998,7 @@ function buildAllPeriodsData(driveData, periodCol, codigoCol, periods, schema) {
     const erRawA = buildEstadoResultados(mA, schema, driveData, driveData?.meta)
     const erA = classifyErBlocks(erRawA, driveData?.categoria, driveData?.meta)
     const balRawA = buildBalance(mA, schema, driveData, driveData?.meta)
-    const balA = balRawA ? { ...balRawA, razones: calcRazonesFinancieras(balRawA.activo, balRawA.pasivo, balRawA.capital) } : null
+    const balA = balRawA ? { ...balRawA, razones: calcRazonesSchema(mA, schema?.razones ?? []) } : null
     const peA = calcPuntoEquilibrio(erA)
     const accLabel = accPeriods.length > 1 ? `${periodLabel(accPeriods[0])} – ${pl}` : pl
     accumulated[p] = { er: erA, balance: balA, pe: peA, recs: buildRecomendaciones(erA, balA, peA, accLabel), periodoLabel: accLabel, razonesCalculadas: calcRazonesSchema(mA, schema?.razones ?? []) }
@@ -1124,9 +1131,9 @@ export function ReportViewer({ client, onClose, preloadedData, onGenerate }) {
     if (preloadedPeriodData?.balance) return preloadedPeriodData.balance
     if (preloadedData?.balance) return preloadedData.balance
     if (!balanceRaw) return null
-    const razones = calcRazonesFinancieras(balanceRaw.activo, balanceRaw.pasivo, balanceRaw.capital)
+    const razones = calcRazonesSchema(saldoMap, schema?.razones ?? [])
     return { ...balanceRaw, razones }
-  }, [balanceRaw, preloadedData, preloadedPeriodData])
+  }, [balanceRaw, preloadedData, preloadedPeriodData, saldoMap, schema])
 
   const pe = useMemo(() =>
     preloadedPeriodData?.pe ?? preloadedData?.pe ?? calcPuntoEquilibrio(er),
@@ -1181,12 +1188,14 @@ export function ReportViewer({ client, onClose, preloadedData, onGenerate }) {
       return
     }
     if (!SERVER_BASE || !client?.code || !currentPeriod) return
+    let cancelled = false
     // Resetear mientras carga el nuevo período para no mostrar datos del anterior
     setComments({})
     fetch(`${SERVER_BASE}/api/comments/${client.code}/${currentPeriod}`)
       .then(r => r.ok ? r.json() : {})
-      .then(data => { setComments(data); setHasServer(true) })
-      .catch(() => setHasServer(false))
+      .then(data => { if (!cancelled) { setComments(data); setHasServer(true) } })
+      .catch(() => { if (!cancelled) setHasServer(false) })
+    return () => { cancelled = true }
   }, [client?.code, SERVER_BASE, preloadedData, currentPeriod])
 
   const saveComment = async (section, text) => {
