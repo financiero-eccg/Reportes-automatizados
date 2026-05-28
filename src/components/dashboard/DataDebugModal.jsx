@@ -1,5 +1,5 @@
 import { X, CheckCircle, AlertCircle } from 'lucide-react'
-import { detectCodigoCol, detectPeriodColumn, normalizePeriod, getUniquePeriods } from '../../utils/reportEngine'
+import { detectCodigoCol, detectPeriodColumn, getUniquePeriods } from '../../utils/reportEngine'
 
 function Row({ label, value, ok }) {
   return (

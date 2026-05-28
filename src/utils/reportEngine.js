@@ -118,14 +118,6 @@ export function detectPeriodColumn(balanza) {
   return keys.find(k => /period|mes|fecha|month|año|year/i.test(k)) ?? null
 }
 
-/**
- * Detecta la columna de saldo (sin uso — el saldo se calcula en aggregateByCodigo).
- * Se mantiene para compatibilidad de imports.
- */
-export function detectSaldoColumn(_balanza) {
-  return null
-}
-
 // ─── Normalización de períodos ────────────────────────────────────────────
 
 /**
@@ -295,6 +287,9 @@ export function buildEstadoResultados(saldoMap, schema, driveData, meta) {
 
     detalle.sort((a, b) => a.clas3.localeCompare(b.clas3))
 
+    const totalPositivo = detalle.filter(d => d.sign === '+').reduce((s, d) => s + d.valor, 0)
+    const totalNegativo = detalle.filter(d => d.sign === '-').reduce((s, d) => s + Math.abs(d.valor), 0)
+
     acumulado = acumulado === null ? bloqueTotal : acumulado + bloqueTotal
 
     results.push({
@@ -303,6 +298,8 @@ export function buildEstadoResultados(saldoMap, schema, driveData, meta) {
       categorias: (bloque.categories ?? []).map(c => ({ id: String(c.id), sign: c.sign ?? '+' })),
       detalle,
       total:      bloqueTotal,
+      totalPositivo,
+      totalNegativo,
       acumulado,
     })
   })

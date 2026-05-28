@@ -41,7 +41,7 @@ export const useClientStore = create(
         clients: s.clients.map(c => c.id === clientId ? { ...c, schema } : c)
       })),
 
-      generateReport: (clientId) => {
+      generateReport: (clientId, periodoLabel) => {
         const client = get().clients.find(c => c.id === clientId)
         if (!client) return false
 
@@ -51,7 +51,7 @@ export const useClientStore = create(
           id: reportId,
           label: `${client.code} — ${new Date().toLocaleDateString('es-MX', { month: 'short', year: 'numeric' })}`,
           generatedAt: new Date().toISOString(),
-          period: 'disponible',
+          period: periodoLabel ?? '—',
         }
 
         set(s => ({
@@ -59,6 +59,7 @@ export const useClientStore = create(
             ...c,
             reports: [newReport],
             lastReport: newReport.label,
+            lastPeriod: periodoLabel ?? '—',
             lastUpdate: new Date().toLocaleDateString('es-MX', {
               day: '2-digit', month: 'short', year: 'numeric'
             }),

@@ -7,9 +7,9 @@ import { REPORT_TEMPLATE } from './reportTemplate.js'
  * El data se inyecta via encodeURIComponent para evitar problemas de escape.
  * window.__REPORT_DATA__ es leído por reportEntry.jsx → ReportViewer (preloadedData)
  */
-export function generateStandaloneHTML({ client, periodoLabel, periods, er, balance, pe, recs, historicalData, allPeriodsData }) {
+export function generateStandaloneHTML({ client, periodoLabel, periods, er, balance, pe, recs, historicalData, allPeriodsData, comments }) {
   const DATA = JSON.stringify({
-    client, periodoLabel, periods, er, balance, pe, recs, historicalData, allPeriodsData
+    client, periodoLabel, periods, er, balance, pe, recs, historicalData, allPeriodsData, comments: comments ?? {}
   })
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e')

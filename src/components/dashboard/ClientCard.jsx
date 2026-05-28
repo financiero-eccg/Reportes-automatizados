@@ -4,6 +4,7 @@ import { Button } from '../ui/Button'
 import { useClientStore } from '../../store/clientStore'
 import { DataDebugModal } from './DataDebugModal'
 import { ReportViewer } from '../report/ReportViewer'
+import { detectPeriodColumn, getUniquePeriods, periodLabel } from '../../utils/reportEngine'
 
 // ── Panel lateral de reportes generados ──────────────────────────────────────
 function ReportsPanel({ client, onClose, onOpenReport }) {
@@ -77,12 +78,20 @@ export function ClientCard({ client }) {
   // Generar reporte requiere datos cargados Y al menos un bloque de ER configurado
   const canReport = !!(client.driveData && client.schema?.er?.length > 0)
 
-  const handleGenerate = () => {
-    const ok = generateReport(client.id)
+  const handleGenerate = (pl) => {
+    const ok = generateReport(client.id, pl)
     if (ok) {
       setToast('Reporte generado con éxito')
       setTimeout(() => setToast(null), 3000)
     }
+  }
+
+  // Deriva el periodo más reciente del driveData para el botón del dashboard
+  const handleGenerateFromCard = () => {
+    const col  = detectPeriodColumn(client.driveData?.balanza ?? [])
+    const ps   = getUniquePeriods(client.driveData?.balanza ?? [], col)
+    const last = ps[ps.length - 1]
+    handleGenerate(last ? periodLabel(last) : '—')
   }
 
   return (
@@ -131,7 +140,7 @@ export function ClientCard({ client }) {
             {isLoading ? <Loader2 size={12} className="animate-spin" /> : <Database size={12} className="text-blue-500" />}
             Actualizar datos
           </Button>
-          <Button variant="default" size="sm" onClick={handleGenerate} disabled={!canReport}>
+          <Button variant="default" size="sm" onClick={handleGenerateFromCard} disabled={!canReport}>
             <Zap size={12} className="text-purple-500" /> Generar reporte
           </Button>
           <Button variant="default" size="sm" onClick={() => setShowReports(true)} disabled={!client.driveData}>
@@ -188,7 +197,11 @@ export function ClientCard({ client }) {
       )}
 
       {showReport && (
-        <ReportViewer client={client} onClose={() => setShowReport(false)} />
+        <ReportViewer
+          client={client}
+          onClose={() => setShowReport(false)}
+          onGenerate={handleGenerate}
+        />
       )}
 
       {toast && (

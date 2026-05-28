@@ -1,5 +1,5 @@
-import { useState, useMemo, useRef, Fragment } from 'react'
-import { ArrowLeft, Download, ChevronDown, ChevronRight } from 'lucide-react'
+import { useState, useMemo, useRef, useEffect, Fragment } from 'react'
+import { ArrowLeft, Download, ChevronDown, ChevronRight, Zap } from 'lucide-react'
 import {
   LineChart, Line,
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -20,8 +20,9 @@ const clr = (n) => n >= 0 ? 'text-emerald-400' : 'text-red-400'
 
 // ── Resumen Ejecutivo ─────────────────────────────────────────────────────
 function TabResumen({ er, balance, pe, periodoLabel, historicalData }) {
-  const ingresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.total, 0)
-  const egresos = er.filter(b => b.esGasto).reduce((s, b) => s + Math.abs(b.total), 0)
+  const ingresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.totalPositivo, 0)
+  const egresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.totalNegativo, 0)
+    + er.filter(b => b.esGasto).reduce((s, b) => s + Math.abs(b.total), 0)
   const utilidad = er[er.length - 1]?.acumulado ?? 0
   const margenNeto = ingresos ? (utilidad / ingresos) * 100 : 0
 
@@ -867,6 +868,70 @@ function TabRecomendaciones({ recs, periodoLabel, er, balance, pe }) {
   )
 }
 
+// ── Mapa sección → clave del JSON de comentarios ──────────────────────────
+// Debe coincidir con el orden de TABS (definido más abajo).
+const TAB_SECTIONS = ['resumen', 'gastos', 'er', 'balance', 'flujo', 'pe', 'recomendaciones']
+
+// ── Caja de comentario del contador ──────────────────────────────────────
+function CommentBox({ section, comment, onSave, hasServer }) {
+  const [draft, setDraft]   = useState(comment ?? '')
+  const [status, setStatus] = useState('idle') // idle | saving | saved | error
+
+  // Sincroniza cuando el comentario inicial llega (el fetch es asíncrono)
+  useEffect(() => { setDraft(comment ?? '') }, [comment])
+
+  const hasContent = draft.trim().length > 0
+
+  const handleSave = async () => {
+    setStatus('saving')
+    try {
+      await onSave(section, draft)
+      setStatus('saved')
+      setTimeout(() => setStatus('idle'), 2000)
+    } catch {
+      setStatus('error')
+      setTimeout(() => setStatus('idle'), 3000)
+    }
+  }
+
+  return (
+    <div className="mt-8 border-t border-gray-100 pt-6">
+      <div className="flex items-center gap-2 mb-3">
+        <span
+          className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors ${hasContent ? 'bg-emerald-400' : 'bg-gray-300'}`}
+        />
+        <span className="text-xs font-semibold text-gray-400 uppercase tracking-widest font-sans">
+          Comentario del Contador
+        </span>
+      </div>
+      <textarea
+        value={draft}
+        onChange={e => setDraft(e.target.value)}
+        placeholder="Sin comentario."
+        rows={3}
+        className="w-full text-sm text-gray-700 font-sans bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 resize-y focus:outline-none focus:border-blue-300 focus:bg-white transition-colors placeholder:text-gray-300"
+      />
+      {hasServer && (
+        <div className="flex items-center justify-between mt-2">
+          <span className={`text-xs font-sans transition-opacity ${
+            status === 'saved' ? 'text-emerald-500 opacity-100' :
+            status === 'error'  ? 'text-red-400 opacity-100'    : 'opacity-0'
+          }`}>
+            {status === 'saved' ? '✓ Guardado' : 'Error al guardar'}
+          </span>
+          <button
+            onClick={handleSave}
+            disabled={status === 'saving'}
+            className="text-xs font-sans font-medium px-3 py-1.5 rounded-lg bg-navy-900 text-white hover:bg-navy-700 disabled:opacity-50 transition-colors"
+          >
+            {status === 'saving' ? 'Guardando…' : 'Guardar'}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Pre-calcular datos de todos los períodos para el standalone ───────────
 function buildAllPeriodsData(driveData, periodCol, codigoCol, periods, schema) {
   const single = {}
@@ -899,9 +964,9 @@ function buildAllPeriodsData(driveData, periodCol, codigoCol, periods, schema) {
 }
 
 // ── Exportar reporte en nueva pestaña ─────────────────────────────────────
-async function downloadStandaloneReport(client, periodoLabel, er, balance, pe, recs, historicalData, periods, allPeriodsData) {
+async function downloadStandaloneReport(client, periodoLabel, er, balance, pe, recs, historicalData, periods, allPeriodsData, comments) {
   const { generateStandaloneHTML } = await import('../../utils/generateStandaloneHTML')
-  const html = generateStandaloneHTML({ client, periodoLabel, periods, er, balance, pe, recs, historicalData, allPeriodsData })
+  const html = generateStandaloneHTML({ client, periodoLabel, periods, er, balance, pe, recs, historicalData, allPeriodsData, comments })
 
   try {
     // Intentar guardar via servidor local
@@ -943,6 +1008,15 @@ function triggerDownload(html, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+// ── Constante de módulo: base del servidor de reportes ───────────────────
+// import.meta.env.* es un literal de compilación (Vite lo reemplaza en build).
+// No pertenece en un useMemo — es inmutable en toda la vida del proceso.
+const SERVER_BASE = (() => {
+  const url = import.meta.env.VITE_REPORT_SERVER_URL
+  if (!url) return null
+  try { return new URL(url).origin } catch { return null }
+})()
+
 // ── Componente principal ──────────────────────────────────────────────────
 const TABS = [
   '1. Resumen Ejecutivo',
@@ -954,7 +1028,7 @@ const TABS = [
   '7. Recomendaciones',
 ]
 
-export function ReportViewer({ client, onClose, preloadedData }) {
+export function ReportViewer({ client, onClose, preloadedData, onGenerate }) {
   const [activeTab, setActiveTab] = useState(0)
   const [mode, setMode] = useState('single')
   const [selectedPeriod, setSelectedPeriod] = useState(null)
@@ -1036,7 +1110,7 @@ export function ReportViewer({ client, onClose, preloadedData }) {
       const sMap = aggregateByCodigo(filtered, codigoCol)
       const erRawP = buildEstadoResultados(sMap, schema, driveData, driveData?.meta)
       const erP = classifyErBlocks(erRawP, driveData?.categoria, driveData?.meta)
-      const ing = erP.filter(b => b.esIngreso).reduce((s, b) => s + b.total, 0)
+      const ing = erP.filter(b => b.esIngreso).reduce((s, b) => s + b.totalPositivo, 0)
       const egr = erP.filter(b => b.esGasto).reduce((s, b) => s + Math.abs(b.total), 0)
       const util = erP[erP.length - 1]?.acumulado ?? 0
       const lbl = periodLabel(p)
@@ -1051,6 +1125,39 @@ export function ReportViewer({ client, onClose, preloadedData }) {
 
   const riesgo = recs.some(r => r.prioridad === 1) ? 'ALTO' : recs.some(r => r.prioridad === 2) ? 'MEDIO' : 'BAJO'
   const riesgoColor = riesgo === 'ALTO' ? 'bg-red-500' : riesgo === 'MEDIO' ? 'bg-yellow-500' : 'bg-emerald-500'
+
+  // ── Comentarios del contador ─────────────────────────────────────────────
+  // SERVER_BASE es constante de módulo (definida arriba del componente).
+  const [comments,  setComments]  = useState({})
+  const [hasServer, setHasServer] = useState(false)
+
+  useEffect(() => {
+    // Modo standalone (HTML exportado): carga los comentarios embebidos, sin servidor
+    if (preloadedData) {
+      setComments(preloadedData?.comments ?? {})
+      setHasServer(false)
+      return
+    }
+    if (!SERVER_BASE || !client?.code || !currentPeriod) return
+    // Resetear mientras carga el nuevo período para no mostrar datos del anterior
+    setComments({})
+    fetch(`${SERVER_BASE}/api/comments/${client.code}/${currentPeriod}`)
+      .then(r => r.ok ? r.json() : {})
+      .then(data => { setComments(data); setHasServer(true) })
+      .catch(() => setHasServer(false))
+  }, [client?.code, SERVER_BASE, preloadedData, currentPeriod])
+
+  const saveComment = async (section, text) => {
+    if (!SERVER_BASE || !currentPeriod) return
+    const next = { ...comments, [section]: text }
+    const res = await fetch(`${SERVER_BASE}/api/comments/${client.code}/${currentPeriod}`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(next),
+    })
+    if (!res.ok) throw new Error('Server error')
+    setComments(next)
+  }
 
   return (
     <div className="fixed inset-0 bg-white z-50 flex flex-col overflow-hidden">
@@ -1071,12 +1178,20 @@ export function ReportViewer({ client, onClose, preloadedData }) {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {onGenerate && !preloadedData && (
+              <button
+                onClick={() => onGenerate(periodoLabel)}
+                className="flex items-center gap-1.5 bg-navy-800 hover:bg-navy-700 text-white text-xs font-sans font-medium px-3 py-1.5 rounded-lg transition-colors border border-navy-600"
+              >
+                <Zap size={13} className="text-purple-400" /> Generar reporte
+              </button>
+            )}
             <button
               onClick={() => {
                 const allPeriodsData = driveData?.balanza
                   ? buildAllPeriodsData(driveData, periodCol, codigoCol, periods, schema)
                   : null
-                downloadStandaloneReport(client, periodoLabel, er, balance, pe, recs, historicalData, periods, allPeriodsData)
+                downloadStandaloneReport(client, periodoLabel, er, balance, pe, recs, historicalData, periods, allPeriodsData, comments)
               }}
               className="flex items-center gap-1.5 bg-navy-800 hover:bg-navy-700 text-white text-xs font-sans font-medium px-3 py-1.5 rounded-lg transition-colors border border-navy-600"
             >
@@ -1132,6 +1247,12 @@ export function ReportViewer({ client, onClose, preloadedData }) {
           {activeTab === 4 && <TabFlujo er={er} balance={balance} />}
           {activeTab === 5 && <TabPE pe={pe} periodoLabel={periodoLabel} />}
           {activeTab === 6 && <TabRecomendaciones recs={recs} periodoLabel={periodoLabel} er={er} balance={balance} pe={pe} />}
+          <CommentBox
+            section={TAB_SECTIONS[activeTab]}
+            comment={comments[TAB_SECTIONS[activeTab]] ?? ''}
+            onSave={saveComment}
+            hasServer={hasServer}
+          />
         </div>
         <div className="text-center py-4 text-xs text-gray-300 font-sans border-t border-gray-200">
           {client.name} · Reporte Financiero Ejecutivo · Generado automáticamente · {new Date().getFullYear()}

@@ -78,6 +78,39 @@ function startReportServer () {
     }
   })
 
+  // GET /api/comments/:clientCode/:period — lee comentarios del período
+  // Archivo: clientes/{code}/comentarios_{period}.json  (ej. comentarios_2026-01.json)
+  api.get('/api/comments/:clientCode/:period', (req, res) => {
+    try {
+      const { clientCode, period } = req.params
+      // Sanitizar: solo alfanuméricos y guiones — previene path traversal
+      const safePeriod = period.replace(/[^a-zA-Z0-9-_]/g, '_')
+      const filepath = path.join(reportsDir, clientCode, `comentarios_${safePeriod}.json`)
+      if (!fs.existsSync(filepath)) return res.json({})
+      res.json(JSON.parse(fs.readFileSync(filepath, 'utf-8')))
+    } catch (err) {
+      console.error('[server] Error leyendo comentarios:', err.message)
+      res.json({}) // nunca falla — devuelve vacío si hay error
+    }
+  })
+
+  // POST /api/comments/:clientCode/:period — guarda comentarios del período
+  api.post('/api/comments/:clientCode/:period', (req, res) => {
+    try {
+      const { clientCode, period } = req.params
+      const safePeriod = period.replace(/[^a-zA-Z0-9-_]/g, '_')
+      const clientDir = path.join(reportsDir, clientCode)
+      fs.mkdirSync(clientDir, { recursive: true })
+      const filepath = path.join(clientDir, `comentarios_${safePeriod}.json`)
+      fs.writeFileSync(filepath, JSON.stringify(req.body, null, 2), 'utf-8')
+      console.log('[server] ✅ Comentarios guardados:', filepath)
+      res.json({ ok: true })
+    } catch (err) {
+      console.error('[server] Error guardando comentarios:', err.message)
+      res.status(500).json({ error: err.message })
+    }
+  })
+
   // GET /health — para que el renderer pueda verificar que el servidor está activo
   api.get('/health', (_req, res) => res.json({ ok: true, reportsDir }))
 
