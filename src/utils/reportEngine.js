@@ -499,6 +499,39 @@ export function buildRecomendaciones(erBlocks, balance, pe, periodoLabel) {
   return rec
 }
 
+// ─── Razones Financieras configurables ───────────────────────────────────────
+
+export function calcRazonesSchema(saldoMap, razonesSchema) {
+  const results = []
+  for (const razon of (razonesSchema ?? [])) {
+    const { nombre, formula, formato, descripcion } = razon
+    if (!formula?.length) continue
+    let resultado = null
+    let err = false
+    for (let i = 0; i < formula.length; i++) {
+      const op = formula[i]
+      let val = 0
+      Object.entries(saldoMap).forEach(([cod, saldo]) => {
+        if (cod === '__nombres__') return
+        if (op.tipo === 'categoria' && cat1(cod) === String(op.id)) val += saldo
+        else if (op.tipo === 'clasificacion' && clas3(cod) === String(op.id)) val += saldo
+      })
+      if (i === 0) { resultado = val; continue }
+      if (op.operador === '+') resultado += val
+      else if (op.operador === '-') resultado -= val
+      else if (op.operador === '*') resultado *= val
+      else if (op.operador === '/') {
+        if (val === 0) { err = true; break }
+        resultado /= val
+      }
+    }
+    if (!err && resultado !== null) {
+      results.push({ nombre, resultado, formato: formato ?? 'numero', descripcion: descripcion ?? '' })
+    }
+  }
+  return results
+}
+
 // ─── Helpers internos ─────────────────────────────────────────────────────
 
 function _findNameCol(allCols, codigoCol) {

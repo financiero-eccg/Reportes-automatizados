@@ -11,7 +11,7 @@ import {
   getUniquePeriods, filterByPeriods, aggregateByCodigo,
   buildEstadoResultados, buildBalance, calcPuntoEquilibrio,
   buildRecomendaciones, periodLabel, classifyErBlocks,
-  calcRazonesFinancieras
+  calcRazonesFinancieras, calcRazonesSchema
 } from '../../utils/reportEngine'
 
 const fmt = (n) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n ?? 0)
@@ -19,7 +19,7 @@ const pct = (n) => `${(n ?? 0).toFixed(1)}%`
 const clr = (n) => n >= 0 ? 'text-emerald-400' : 'text-red-400'
 
 // ── Resumen Ejecutivo ─────────────────────────────────────────────────────
-function TabResumen({ er, balance, pe, periodoLabel, historicalData }) {
+function TabResumen({ er, balance, pe, periodoLabel, historicalData, razonesCalculadas }) {
   const ingresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.totalPositivo, 0)
   const egresos = er.filter(b => b.esIngreso).reduce((s, b) => s + b.totalNegativo, 0)
     + er.filter(b => b.esGasto).reduce((s, b) => s + Math.abs(b.total), 0)
@@ -119,11 +119,24 @@ function TabResumen({ er, balance, pe, periodoLabel, historicalData }) {
       {balance && (
         <div className="bg-navy-900 rounded-xl p-5">
           <p className="text-xs text-blue-300 font-sans uppercase tracking-widest mb-3">Posición Financiera al Cierre</p>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-3 gap-4 mb-4">
             <div><span className="text-xs text-blue-300 font-sans block">Total Activo</span><span className="text-lg font-display font-bold text-white">{fmt(balance.activo.total)}</span></div>
             <div><span className="text-xs text-blue-300 font-sans block">Total Pasivo</span><span className="text-lg font-display font-bold text-white">{fmt(balance.pasivo.total)}</span></div>
             <div><span className="text-xs text-blue-300 font-sans block">Capital Contable</span><span className="text-lg font-display font-bold text-white">{fmt(balance.capital.total)}</span></div>
           </div>
+          {razonesCalculadas?.length > 0 && (
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-3 pt-3 border-t border-navy-700">
+              {razonesCalculadas.map(r => (
+                <div key={r.nombre} className="bg-navy-800 rounded-lg p-3">
+                  <span className="text-xs text-blue-300 font-sans uppercase tracking-wider block mb-1">{r.nombre}</span>
+                  <span className="text-base font-display font-bold text-white">
+                    {r.formato === 'moneda' ? fmt(r.resultado) : r.formato === 'porcentaje' ? pct(r.resultado) : r.resultado?.toFixed(2)}
+                  </span>
+                  {r.descripcion && <span className="text-xs text-blue-400 font-sans block mt-0.5">{r.descripcion}</span>}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -512,8 +525,8 @@ function TabEstadoResultados({ er, periodoLabel }) {
 }
 
 // ── Balance General ───────────────────────────────────────────────────────
-function TabBalance({ balance }) {
-  const { activo, pasivo, capital, razones } = balance
+function TabBalance({ balance, razonesCalculadas }) {
+  const { activo, pasivo, capital } = balance
 
   const RazonCard = ({ label, value, sub, bad }) => (
     <div className={`bg-navy-900 rounded-xl p-4 border ${bad ? 'border-red-500' : 'border-navy-700'}`}>
@@ -553,13 +566,23 @@ function TabBalance({ balance }) {
 
       <div>
         <p className="text-xs font-semibold text-gray-400 tracking-widest uppercase mb-3 font-sans">Razones Financieras</p>
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-          <RazonCard label="Liquidez Corriente" value={razones.liquidezCorriente.toFixed(2)} sub="Activo Circ. / Pasivo Circ." bad={razones.liquidezCorriente < 1 && razones.liquidezCorriente > 0} />
-          <RazonCard label="Prueba Ácida" value={razones.pruebaAcida.toFixed(2)} sub="(A. Circ. - Inv.) / P. Circ." bad={razones.pruebaAcida < 1 && razones.pruebaAcida > 0} />
-          <RazonCard label="Capital de Trabajo" value={fmt(razones.capitalTrabajo)} sub="Activo Circ. – Pasivo Circ." bad={razones.capitalTrabajo < 0} />
-          <RazonCard label="Razón de Deuda" value={pct(razones.razonDeuda * 100)} sub="Total Pasivo / Total Activo" bad={razones.razonDeuda > 0.7} />
-          <RazonCard label="Apalancamiento" value={razones.apalancamiento.toFixed(2)} sub="Total Pasivo / Capital" />
-        </div>
+        {!razonesCalculadas?.length ? (
+          <div className="border border-dashed border-gray-200 rounded-xl p-6 text-center">
+            <p className="text-sm text-gray-400 font-sans">Configura las razones en el Schema</p>
+            <p className="text-xs text-gray-300 font-sans mt-1">Ve a Configurar Schema → Razones Financieras</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            {razonesCalculadas.map(r => (
+              <RazonCard
+                key={r.nombre}
+                label={r.nombre}
+                value={r.formato === 'moneda' ? fmt(r.resultado) : r.formato === 'porcentaje' ? pct(r.resultado) : r.resultado?.toFixed(2)}
+                sub={r.descripcion || undefined}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Balance — dos columnas */}
@@ -590,13 +613,8 @@ function TabBalance({ balance }) {
       <div className="bg-navy-900 rounded-xl p-5">
         <p className="text-xs text-blue-300 font-sans uppercase tracking-widest mb-2">Conclusión — Balance General</p>
         <p className="text-sm text-blue-100 font-sans leading-relaxed">
-          Al cierre de {' '}
-          {(() => {
-            const deuda = razones.razonDeuda
-            const liq = razones.liquidezCorriente
-            const cap = capital.total
-            return `${deuda > 0.7 ? `el balance muestra alto apalancamiento (razón de deuda: ${pct(deuda * 100)}), lo que representa un riesgo de solvencia.` : `la estructura de deuda es manejable (razón de deuda: ${pct(deuda * 100)}).`} ${liq < 1 && liq > 0 ? `La liquidez corriente de ${liq.toFixed(2)} es insuficiente para cubrir pasivos circulantes.` : liq >= 1 ? `Liquidez corriente de ${liq.toFixed(2)} es adecuada.` : ''} Capital contable: ${fmt(cap)}.`
-          })()}
+          Total activo: {fmt(activo.total)}. Total pasivo: {fmt(pasivo.total)}. Capital contable: {fmt(capital.total)}.
+          {!razonesCalculadas?.length && ' Configura las razones financieras en el Schema para obtener indicadores.'}
         </p>
       </div>
     </div>
@@ -947,7 +965,7 @@ function buildAllPeriodsData(driveData, periodCol, codigoCol, periods, schema) {
     const balRawS = buildBalance(mS, schema, driveData, driveData?.meta)
     const balS = balRawS ? { ...balRawS, razones: calcRazonesFinancieras(balRawS.activo, balRawS.pasivo, balRawS.capital) } : null
     const peS = calcPuntoEquilibrio(erS)
-    single[p] = { er: erS, balance: balS, pe: peS, recs: buildRecomendaciones(erS, balS, peS, pl), periodoLabel: pl }
+    single[p] = { er: erS, balance: balS, pe: peS, recs: buildRecomendaciones(erS, balS, peS, pl), periodoLabel: pl, razonesCalculadas: calcRazonesSchema(mS, schema?.razones ?? []) }
     // Accumulated
     const accPeriods = periods.slice(0, i + 1)
     const fA = filterByPeriods(driveData.balanza, periodCol, accPeriods)
@@ -958,15 +976,15 @@ function buildAllPeriodsData(driveData, periodCol, codigoCol, periods, schema) {
     const balA = balRawA ? { ...balRawA, razones: calcRazonesFinancieras(balRawA.activo, balRawA.pasivo, balRawA.capital) } : null
     const peA = calcPuntoEquilibrio(erA)
     const accLabel = accPeriods.length > 1 ? `${periodLabel(accPeriods[0])} – ${pl}` : pl
-    accumulated[p] = { er: erA, balance: balA, pe: peA, recs: buildRecomendaciones(erA, balA, peA, accLabel), periodoLabel: accLabel }
+    accumulated[p] = { er: erA, balance: balA, pe: peA, recs: buildRecomendaciones(erA, balA, peA, accLabel), periodoLabel: accLabel, razonesCalculadas: calcRazonesSchema(mA, schema?.razones ?? []) }
   }
   return { single, acum: accumulated }
 }
 
 // ── Exportar reporte en nueva pestaña ─────────────────────────────────────
-async function downloadStandaloneReport(client, periodoLabel, er, balance, pe, recs, historicalData, periods, allPeriodsData, comments) {
+async function downloadStandaloneReport(client, periodoLabel, er, balance, pe, recs, historicalData, periods, allPeriodsData, comments, razonesCalculadas) {
   const { generateStandaloneHTML } = await import('../../utils/generateStandaloneHTML')
-  const html = generateStandaloneHTML({ client, periodoLabel, periods, er, balance, pe, recs, historicalData, allPeriodsData, comments })
+  const html = generateStandaloneHTML({ client, periodoLabel, periods, er, balance, pe, recs, historicalData, allPeriodsData, comments, razonesCalculadas })
 
   try {
     // Intentar guardar via servidor local
@@ -1102,6 +1120,12 @@ export function ReportViewer({ client, onClose, preloadedData, onGenerate }) {
     [er, balance, pe, periodoLabel, preloadedData, preloadedPeriodData]
   )
 
+  const razonesCalculadas = useMemo(() =>
+    preloadedPeriodData?.razonesCalculadas ?? preloadedData?.razonesCalculadas
+      ?? calcRazonesSchema(saldoMap, schema?.razones ?? []),
+    [saldoMap, schema, preloadedData, preloadedPeriodData]
+  )
+
   // Datos históricos — usa preloadedData si existe, sino calcula todos los periodos
   const historicalData = useMemo(() => {
     if (preloadedData?.historicalData) return preloadedData.historicalData
@@ -1191,7 +1215,7 @@ export function ReportViewer({ client, onClose, preloadedData, onGenerate }) {
                 const allPeriodsData = driveData?.balanza
                   ? buildAllPeriodsData(driveData, periodCol, codigoCol, periods, schema)
                   : null
-                downloadStandaloneReport(client, periodoLabel, er, balance, pe, recs, historicalData, periods, allPeriodsData, comments)
+                downloadStandaloneReport(client, periodoLabel, er, balance, pe, recs, historicalData, periods, allPeriodsData, comments, razonesCalculadas)
               }}
               className="flex items-center gap-1.5 bg-navy-800 hover:bg-navy-700 text-white text-xs font-sans font-medium px-3 py-1.5 rounded-lg transition-colors border border-navy-600"
             >
@@ -1240,10 +1264,10 @@ export function ReportViewer({ client, onClose, preloadedData, onGenerate }) {
       {/* Contenido */}
       <div className="flex-1 overflow-y-auto bg-gray-50" ref={contentRef}>
         <div className="max-w-5xl mx-auto px-6 py-8">
-          {activeTab === 0 && <TabResumen er={er} balance={balance} pe={pe} periodoLabel={periodoLabel} historicalData={historicalData} />}
+          {activeTab === 0 && <TabResumen er={er} balance={balance} pe={pe} periodoLabel={periodoLabel} historicalData={historicalData} razonesCalculadas={razonesCalculadas} />}
           {activeTab === 1 && <TabGastos er={er} periodoLabel={periodoLabel} />}
           {activeTab === 2 && <TabEstadoResultados er={er} periodoLabel={periodoLabel} />}
-          {activeTab === 3 && <TabBalance balance={balance} />}
+          {activeTab === 3 && balance && <TabBalance balance={balance} razonesCalculadas={razonesCalculadas} />}
           {activeTab === 4 && <TabFlujo er={er} balance={balance} />}
           {activeTab === 5 && <TabPE pe={pe} periodoLabel={periodoLabel} />}
           {activeTab === 6 && <TabRecomendaciones recs={recs} periodoLabel={periodoLabel} er={er} balance={balance} pe={pe} />}

@@ -21,7 +21,7 @@ export const useClientStore = create(
           financialTree: null,
           sheetMapping: null,
           reports: [],
-          schema: { er: [], balance: { activo: [], pasivo: [], capital: [] } },
+          schema: { er: [], balance: { activo: [], pasivo: [], capital: [] }, razones: [] },
           lastReport: '—',
           lastPeriod: '—',
           lastUpdate: '—',

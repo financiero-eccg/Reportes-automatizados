@@ -3,8 +3,9 @@ import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { useClientStore } from '../../store/clientStore'
 import { IncomeStatementMapper } from './IncomeStatementMapper'
 import { BalanceSheetMapper } from './BalanceSheetMapper'
+import { RazonesMapper } from './RazonesMapper'
 
-const TABS = ['Estado de Resultados', 'Balance General']
+const TABS = ['Estado de Resultados', 'Balance General', 'Razones Financieras']
 
 export function SchemaConfigurator() {
   const { clients, activeClientId, setActiveView } = useClientStore()
@@ -38,7 +39,7 @@ export function SchemaConfigurator() {
         {/* Título + selector de cliente */}
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg font-display font-semibold text-navy-900">
-            {activeTab === 0 ? 'Configurar estado de resultados' : 'Configurar balance general'}
+            {activeTab === 0 ? 'Configurar estado de resultados' : activeTab === 1 ? 'Configurar balance general' : 'Configurar razones financieras'}
           </h2>
           <div className="flex items-center gap-2 text-sm font-sans text-gray-600">
             <span className="text-gray-400">Cliente</span>
@@ -67,6 +68,7 @@ export function SchemaConfigurator() {
 
         {activeTab === 0 && <IncomeStatementMapper client={client} />}
         {activeTab === 1 && <BalanceSheetMapper client={client} />}
+        {activeTab === 2 && <RazonesMapper client={client} />}
       </main>
     </div>
   )
