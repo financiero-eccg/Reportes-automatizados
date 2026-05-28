@@ -891,12 +891,30 @@ function TabRecomendaciones({ recs, periodoLabel, er, balance, pe }) {
 const TAB_SECTIONS = ['resumen', 'gastos', 'er', 'balance', 'flujo', 'pe', 'recomendaciones']
 
 // ── Caja de comentario del contador ──────────────────────────────────────
-function CommentBox({ section, comment, onSave, hasServer }) {
+function CommentBox({ section, comment, onSave, hasServer, readOnly }) {
   const [draft, setDraft]   = useState(comment ?? '')
   const [status, setStatus] = useState('idle') // idle | saving | saved | error
 
   // Sincroniza cuando el comentario inicial llega (el fetch es asíncrono)
   useEffect(() => { setDraft(comment ?? '') }, [comment])
+
+  // Modo solo lectura (HTML exportado): muestra el comentario como texto estático
+  if (readOnly) {
+    if (!comment?.trim()) return null
+    return (
+      <div className="mt-8 border-t border-gray-100 pt-6">
+        <div className="flex items-center gap-2 mb-3">
+          <span className="w-2 h-2 rounded-full flex-shrink-0 bg-emerald-400" />
+          <span className="text-xs font-semibold text-gray-400 uppercase tracking-widest font-sans">
+            Comentario del Contador
+          </span>
+        </div>
+        <div className="w-full text-sm text-gray-700 font-sans bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 whitespace-pre-wrap">
+          {comment}
+        </div>
+      </div>
+    )
+  }
 
   const hasContent = draft.trim().length > 0
 
@@ -1276,6 +1294,7 @@ export function ReportViewer({ client, onClose, preloadedData, onGenerate }) {
             comment={comments[TAB_SECTIONS[activeTab]] ?? ''}
             onSave={saveComment}
             hasServer={hasServer}
+            readOnly={!!preloadedData}
           />
         </div>
         <div className="text-center py-4 text-xs text-gray-300 font-sans border-t border-gray-200">
